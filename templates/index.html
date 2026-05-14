@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Leaf Disease Detection System</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .header { text-align: center; color: white; margin-bottom: 30px; }
+        .header h1 { font-size: 2.5em; margin-bottom: 10px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+        .header p { font-size: 1.1em; opacity: 0.9; }
+        .main-content { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
+        .card { background: white; border-radius: 15px; padding: 30px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        h2 { color: #667eea; margin-bottom: 20px; font-size: 1.5em; }
+        .upload-area { border: 3px dashed #667eea; border-radius: 10px; padding: 40px; text-align: center; cursor: pointer; transition: all 0.3s; margin-bottom: 20px; }
+        .upload-area:hover { background: #f0f4ff; border-color: #764ba2; }
+        #imageInput { display: none; }
+        .btn { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; padding: 12px 30px; border-radius: 25px; font-size: 1em; cursor: pointer; transition: transform 0.2s; width: 100%; margin-top: 10px; }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4); }
+        .btn:disabled { background: #ccc; cursor: not-allowed; transform: none; }
+        #imagePreview { max-width: 100%; max-height: 300px; border-radius: 10px; display: none; margin: 20px auto 0; }
+        .result-section, .esp-result-section { min-height: 400px; }
+        .result-item { background: #f8f9fa; padding: 15px; border-radius: 10px; margin-bottom: 15px; border-left: 4px solid #667eea; }
+        .result-item h3 { color: #333; margin-bottom: 8px; font-size: 1.1em; }
+        .result-item p { color: #666; line-height: 1.6; }
+        .confidence { display: inline-block; background: #4caf50; color: white; padding: 5px 15px; border-radius: 20px; font-weight: bold; margin-top: 10px; }
+        .loading { text-align: center; padding: 40px; display: none; }
+        .spinner { border: 4px solid #f3f3f3; border-top: 4px solid #667eea; border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; margin: 0 auto 20px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .error { background: #ffebee; color: #c62828; padding: 15px; border-radius: 10px; border-left: 4px solid #c62828; display: none; }
+        .esp32-info { background: #e3f2fd; padding: 20px; border-radius: 10px; margin-top: 20px; }
+        .esp32-info h3 { color: #1976d2; margin-bottom: 10px; }
+        .esp32-info code { background: #fff; padding: 10px; border-radius: 5px; display: block; margin-top: 10px; overflow-x: auto; }
+        /* New ESP32 Result Section Styles */
+        .esp-result-section { background-color: #f0f4ff; border: 2px solid #667eea; }
+        #espImagePreview { max-width: 100%; border-radius: 10px; margin-bottom: 20px; }
+        #espResultPlaceholder { text-align: center; color: #764ba2; padding: 50px 20px; font-size: 1.1em; }
+        @media (max-width: 992px) { .main-content { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🌿 Leaf Disease Detection System</h1>
+            <p>Upload a leaf image or connect your ESP32-CAM for instant disease detection</p>
+        </div>
+        
+        <div class="main-content">
+            <div class="card upload-section">
+                <h2>1. Manual Upload</h2>
+                <div class="upload-area" onclick="document.getElementById('imageInput').click()">
+                    <div style="font-size: 3em; margin-bottom: 15px;">📷</div>
+                    <p style="color: #667eea; font-size: 1.1em;">Click or Drag & Drop an Image</p>
+                </div>
+                <input type="file" id="imageInput" accept="image/*" onchange="previewImage(event)">
+                <img id="imagePreview" alt="Preview">
+                <button class="btn" id="analyzeBtn" onclick="analyzeImage()" disabled>Analyze Disease</button>
+                
+                <div class="esp32-info">
+                    <h3>ESP32-CAM Integration</h3>
+                    <p>POST image to:</p>
+                    <code>http://192.168.17.184:5000/esp32/upload</code>
+                </div>
+            </div>
+            
+            <div class="card result-section">
+                <h2>Detection Results</h2>
+                <div class="loading" id="loading"><div class="spinner"></div><p>Analyzing...</p></div>
+                <div class="error" id="error"></div>
+                <div id="result" style="display:none;">
+                    <div class="result-item"><h3>Disease Name</h3><p id="diseaseName">-</p><span class="confidence" id="confidence">-</span></div>
+                    <div class="result-item"><h3>Recommended Treatment</h3><p id="medicine">-</p></div>
+                    <div class="result-item"><h3>Prevention & Care</h3><p id="prevention">-</p></div>
+                </div>
+            </div>
+
+            <div class="card esp-result-section" style="grid-column: 1 / -1;">
+                <h2>2. Live ESP32-CAM Capture</h2>
+                <div id="espResultPlaceholder">
+                    <div class="spinner"></div>
+                    <p style="margin-top: 20px;">Waiting for image from ESP32-CAM...</p>
+                </div>
+                <div id="espResultContent" style="display: none;">
+                    <img id="espImagePreview" alt="ESP32 Capture">
+                    <div class="result-item"><h3>Disease Name</h3><p id="espDiseaseName">-</p><span class="confidence" id="espConfidence">-</span></div>
+                    <div class="result-item"><h3>Recommended Treatment</h3><p id="espMedicine">-</p></div>
+                    <div class="result-item"><h3>Prevention & Care</h3><p id="espPrevention">-</p></div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+    
+    <script>
+        let selectedFile = null;
+        let lastEspImageUrl = null;
+        const uploadArea = document.querySelector('.upload-area');
+
+        // --- Manual Upload Functions ---
+        function previewImage(event) {
+            const file = event.target.files[0];
+            if (file) {
+                selectedFile = file;
+                const reader = new FileReader();
+                reader.onload = e => {
+                    const preview = document.getElementById('imagePreview');
+                    preview.src = e.target.result;
+                    preview.style.display = 'block';
+                    document.getElementById('analyzeBtn').disabled = false;
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+        
+        async function analyzeImage() {
+            if (!selectedFile) return;
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+            
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('result').style.display = 'none';
+            document.getElementById('error').style.display = 'none';
+            document.getElementById('analyzeBtn').disabled = true;
+            
+            try {
+                const response = await fetch('/predict', { method: 'POST', body: formData });
+                const data = await response.json();
+                if (data.success) {
+                    displayResults(data, ''); // No prefix for manual results
+                } else {
+                    showError(data.error || 'Detection failed.');
+                }
+            } catch (error) {
+                showError('Network error. Please check connection.');
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('analyzeBtn').disabled = false;
+            }
+        }
+        
+        function displayResults(data, prefix) {
+            document.getElementById(prefix + 'diseaseName').textContent = data.disease;
+            document.getElementById(prefix + 'medicine').textContent = data.medicine;
+            document.getElementById(prefix + 'prevention').textContent = data.prevention || 'Follow standard plant care.';
+            document.getElementById(prefix + 'confidence').textContent = data.confidence + '% Confidence';
+            if (prefix === '') {
+                document.getElementById('result').style.display = 'block';
+            }
+        }
+        
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+        }
+
+        // --- Drag and Drop ---
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            uploadArea.addEventListener(eventName, e => {
+                e.preventDefault();
+                e.stopPropagation();
+            }, false);
+        });
+        ['dragenter', 'dragover'].forEach(eventName => {
+            uploadArea.addEventListener(eventName, () => uploadArea.style.background = '#f0f4ff', false);
+        });
+        ['dragleave', 'drop'].forEach(eventName => {
+            uploadArea.addEventListener(eventName, () => uploadArea.style.background = 'white', false);
+        });
+        uploadArea.addEventListener('drop', e => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length > 0) {
+                document.getElementById('imageInput').files = files;
+                previewImage({ target: { files: files } });
+            }
+        });
+
+        // --- NEW: ESP32 Polling Function ---
+        async function pollForEspResult() {
+            try {
+                const response = await fetch('/latest_esp_result');
+                const data = await response.json();
+
+                // Check if there is new, successful data with a different URL
+                if (data.success && data.image_url !== lastEspImageUrl) {
+                    lastEspImageUrl = data.image_url; // Update the last seen URL
+
+                    // Hide placeholder and show the content
+                    document.getElementById('espResultPlaceholder').style.display = 'none';
+                    document.getElementById('espResultContent').style.display = 'block';
+
+                    // Update the image source
+                    document.getElementById('espImagePreview').src = data.image_url;
+                    
+                    // Display results in the ESP section
+                    displayResults(data, 'esp'); 
+                }
+            } catch (error) {
+                console.error("Polling error:", error);
+            }
+        }
+        
+        // Start polling every 3 seconds once the page is loaded
+        window.onload = () => {
+            setInterval(pollForEspResult, 3000);
+        };
+
+    </script>
+</body>
+</html>
